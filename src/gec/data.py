@@ -3,12 +3,15 @@ import pandas as pd
 from gec.paths import DATA_DIR
 
 
-def load_train() -> pd.DataFrame:
+def load_train(post_eda = True) -> pd.DataFrame:
     """Columns: id, source, target, corpus."""
     df = pd.read_csv(DATA_DIR / "train.csv").drop(columns=["corpus"])
-
-    # Post-hog EDA finding: 15 rows with identical source and target columns -> clean them
-    df = df[df["source"] != df["target"]]
+    if post_eda:
+        # Post-hog EDA findings:
+        #   - 15 rows with identical source and target columns -> clean them
+        #   - 37 rows contained chinese U+4E00 (one). Replace it with U+2014 (emdash)
+        df = df[df["source"] != df["target"]]
+        df["target"] = df["target"].str.replace("一", "—")
     return df
 
 
