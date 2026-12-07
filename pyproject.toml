@@ -3,8 +3,10 @@ name = "nlp-hw2-finetune"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "kaggle>=2.2.5",
     "kagglehub>=1.0.3",
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
+    "six>=1.17.0",
     "transformers>=5.26.0",
 ]
