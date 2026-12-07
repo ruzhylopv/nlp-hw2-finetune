@@ -1,6 +1,8 @@
 import pandas as pd
 
-from gec.paths import DATA_DIR
+from sklearn.model_selection import train_test_split
+
+from gec.paths import DATA_DIR, SPLITS_DIR
 
 
 def load_train(post_eda = True) -> pd.DataFrame:
@@ -27,3 +29,22 @@ def save_submission(ids, corrections, path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"id": ids, "correction": corrections}).to_csv(path, index=False)
     return path
+
+
+def make_split(val_size: float = 0.1, seed: int = 67):
+    """Split train into train/val and save val ids to splits/val_seed<seed>.csv."""
+    df = load_train()
+    train_df, val_df = train_test_split(df, test_size=val_size, random_state=seed)
+    path = SPLITS_DIR / f"val_seed{seed}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    val_df[["id"]].to_csv(path, index=False)
+    return train_df, val_df, path
+
+
+def load_train_val_split():
+    """Get train and validation dataframes"""
+    train = load_train()
+    split_ids = set(pd.read_csv(SPLITS_DIR / "val_seed67.csv")["id"])
+    isval = train["id"].isin(split_ids)
+    train, val = train[isval], train[~isval]
+    return train, val

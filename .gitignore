@@ -40,3 +40,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 outputs/
+
+# Data
+data/
