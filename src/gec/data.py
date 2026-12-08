@@ -46,5 +46,5 @@ def load_train_val_split():
     train = load_train()
     split_ids = set(pd.read_csv(SPLITS_DIR / "val_seed67.csv")["id"])
     isval = train["id"].isin(split_ids)
-    train, val = train[isval], train[~isval]
+    train, val = train[~isval], train[isval]
     return train, val
