@@ -47,21 +47,24 @@ class Corrector:
 
         self.tokenizer.padding_side = "left"
 
-    def correct(self, sources: list[str]) -> list[str]:
-        """Correct a batch of texts, returned in the same order."""
+    def _tokenize_batch(self, sources: list[str]):
         prompts = [
             encode_prompt(self.tokenizer, self.system_prompt, source, tokenize=False)
             for source in sources
         ]
-
-        inputs = self.tokenizer(
+        return self.tokenizer(
             prompts, padding=True, add_special_tokens=False, return_tensors="pt"
         ).to(self.device)
 
+    def correct(self, sources: list[str]) -> list[str]:
+        """Correct a batch of texts, returned in the same order."""
+
+        inputs = self._tokenize_batch(sources)
         longest = max(ntoks(self.tokenizer, source) for source in sources)
 
         with torch.inference_mode():
             outputs = self.model.generate(**inputs, max_new_tokens=longest * 2, do_sample=False)
+
         new_tokens = outputs[:, inputs["input_ids"].shape[1]:]
         texts = self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
  
