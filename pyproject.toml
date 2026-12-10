@@ -10,6 +10,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",
     "six>=1.17.0",
+    "torch>=2.15.0",
     "transformers>=5.26.0",
 ]
 
