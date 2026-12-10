@@ -9,6 +9,7 @@
 import argparse
 
 import torch
+from tqdm import tqdm
 
 from gec.data import load_test, load_train_val_split, save_submission
 from gec.metric import edit_counts, edit_metrics
@@ -26,6 +27,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--split", choices=["val", "test"], default="val")
 parser.add_argument("--limit", type=int, default=20, help="number of examples, 0 = all")
 parser.add_argument("--model", default=QWEN_TAG)
+parser.add_argument("--batch-size", type=int, default=4)
 parser.add_argument("--dry-run", action="store_true", help="skip the model, return sources unchanged")
 args = parser.parse_args()
 
@@ -34,7 +36,7 @@ if args.limit:
     df = df.head(args.limit)
 
 if args.dry_run:
-    correct = lambda source: source
+    correct = lambda batch: batch
 else:
     if torch.cuda.is_available():
         device = "cuda"
@@ -44,10 +46,12 @@ else:
         device = "cpu"
     correct = Corrector(args.model, device, SYSTEM).correct
 
+df = df.sort_values("source", key=lambda s: s.str.len(), ascending=False)
+sources = df["source"].tolist()
+
 predictions = []
-for i, source in enumerate(df["source"], 1):
-    predictions.append(correct(source))
-    print(f"{i}/{len(df)}, {round(i/len(df), 2)}% done", flush=True)
+for start in tqdm(range(0, len(sources), args.batch_size), unit="batch"):
+    predictions += correct(sources[start:start + args.batch_size])
 
 suffix = "_dry_run" if args.dry_run else ""
 path = save_submission(df["id"], predictions, OUTPUT_DIR / f"zero_shot_{args.split}{suffix}.csv")
