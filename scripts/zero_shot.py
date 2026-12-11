@@ -8,12 +8,10 @@
 
 import argparse
 
-from tqdm import tqdm
-
 from gec.data import load_test, load_train_val_split, save_submission
 from gec.metric import edit_counts, edit_metrics
 from gec.paths import OUTPUT_DIR
-from gec.models import QWEN_TAG, Corrector, get_device
+from gec.models import QWEN_TAG, Corrector, correct_in_batches, get_device
 from gec.prompts import load_prompt
 
 
@@ -40,9 +38,7 @@ else:
 df = df.sort_values("source", key=lambda s: s.str.len(), ascending=False)
 sources = df["source"].tolist()
 
-predictions = []
-for start in tqdm(range(0, len(sources), args.batch_size), unit="batch"):
-    predictions += correct(sources[start:start + args.batch_size])
+predictions = correct_in_batches(correct, sources, args.batch_size)
 
 suffix = "_dry_run" if args.dry_run else ""
 path = save_submission(df["id"], predictions, OUTPUT_DIR / f"zero_shot_{args.prompt}_{args.split}{suffix}.csv")

@@ -1,4 +1,5 @@
 import torch
+from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 GEMMA_TAG, QWEN_TAG = "google/gemma-3-4b-it", "Qwen/Qwen3-8B"
@@ -47,9 +48,18 @@ def ntoks(tokenizer, text):
     return len(tokenizer.encode(text, add_special_tokens=False))
 
 
+def correct_in_batches(correct, sources: list[str], batch_size) -> list[str]:
+    """Run a batch correction function over all texts, with a progress bar."""
+    predictions = []
+    for start in tqdm(range(0, len(sources), batch_size), unit="batch"):
+        predictions += correct(sources[start:start + batch_size])
+    return predictions
+
+
 class Corrector:
-    def __init__(self, tag, device, system_prompt):
-        self.model = load_model(tag, device)
+    def __init__(self, tag, device, system_prompt, model=None):
+        """Loads the base model, unless an already loaded (e.g. fine-tuned) model is given."""
+        self.model = model if model is not None else load_model(tag, device)
         self.tokenizer = load_tokenizer(tag)
         self.device = device
         self.system_prompt = system_prompt
