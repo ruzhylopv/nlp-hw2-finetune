@@ -9,6 +9,15 @@ REVISIONS = {
     QWEN_TAG: "b968826d9c46dd6066d109eabc6255188de91218",
 }
 
+def get_device() -> str:
+    """The fastest available device: CUDA GPU, Apple GPU, then CPU."""
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def load_model(tag, device):
     model = AutoModelForCausalLM.from_pretrained(
         tag, revision=REVISIONS.get(tag), dtype="auto"

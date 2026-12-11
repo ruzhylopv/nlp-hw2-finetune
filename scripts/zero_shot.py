@@ -8,13 +8,12 @@
 
 import argparse
 
-import torch
 from tqdm import tqdm
 
 from gec.data import load_test, load_train_val_split, save_submission
 from gec.metric import edit_counts, edit_metrics
 from gec.paths import OUTPUT_DIR
-from gec.models import QWEN_TAG, Corrector
+from gec.models import QWEN_TAG, Corrector, get_device
 from gec.prompts import load_prompt
 
 
@@ -36,13 +35,7 @@ if args.limit:
 if args.dry_run:
     correct = lambda batch: batch
 else:
-    if torch.cuda.is_available():
-        device = "cuda"
-    elif torch.backends.mps.is_available():
-        device = "mps"
-    else:
-        device = "cpu"
-    correct = Corrector(args.model, device, SYSTEM).correct
+    correct = Corrector(args.model, get_device(), SYSTEM).correct
 
 df = df.sort_values("source", key=lambda s: s.str.len(), ascending=False)
 sources = df["source"].tolist()
