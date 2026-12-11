@@ -2,6 +2,7 @@
 
     uv run scripts/lora_sft.py --run-name test --max-steps 2   # quick check of the whole loop
     uv run scripts/lora_sft.py --run-name qwen_sft_r16          # full run, 1 epoch
+    uv run scripts/lora_sft.py --run-name qwen_sft_clean15 --clean-ratio 0.15
     (single run only. Will be run as a test before a sweep)
 """
 
@@ -10,7 +11,7 @@ import json
 
 from transformers import set_seed
 
-from gec.data import load_train_val_split
+from gec.data import add_identity_pairs, load_train_val_split
 from gec.lora import add_lora
 from gec.models import QWEN_TAG, get_device, load_model, load_tokenizer
 from gec.paths import OUTPUT_DIR
@@ -28,6 +29,7 @@ parser.add_argument("--epochs", type=float, default=1)
 parser.add_argument("--max-steps", type=int, default=-1, help="-1 = no limit")
 parser.add_argument("--lr", type=float, default=2e-4)
 parser.add_argument("--grad-accum", type=int, default=8)
+parser.add_argument("--clean-ratio", type=float, default=0, help="add target -> target copies of this share of train")
 parser.add_argument("--seed", type=int, default=42)
 args = parser.parse_args()
 
@@ -35,6 +37,8 @@ set_seed(args.seed)
 output_dir = OUTPUT_DIR / args.run_name
 
 train, _ = load_train_val_split()
+if args.clean_ratio:
+    train = add_identity_pairs(train, args.clean_ratio, args.seed)
 tokenizer = load_tokenizer(args.model)
 examples = build_examples(tokenizer, load_prompt(args.prompt), train, args.max_tokens)
 

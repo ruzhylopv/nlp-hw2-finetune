@@ -29,6 +29,16 @@ def save_submission(ids, corrections, path=None):
     return path
 
 
+def add_identity_pairs(df, ratio, seed=42) -> pd.DataFrame:
+    """Append target -> target copies of a random share of rows.
+
+    Teaches the model that already correct text stays unchanged.
+    """
+    identity = df.sample(frac=ratio, random_state=seed).copy()
+    identity["source"] = identity["target"]
+    return pd.concat([df, identity], ignore_index=True)
+
+
 def make_split(val_size: float = 0.1, seed: int = 67):
     """Split train into train/val and save val ids to splits/val_seed<seed>.csv."""
     df = load_train()
