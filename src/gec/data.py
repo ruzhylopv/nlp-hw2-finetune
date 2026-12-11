@@ -10,9 +10,7 @@ def load_train(post_eda = True) -> pd.DataFrame:
     df = pd.read_csv(DATA_DIR / "train.csv").drop(columns=["corpus"])
     if post_eda:
         # Post-hog EDA findings:
-        #   - 15 rows with identical source and target columns -> clean them
         #   - 37 rows contained chinese U+4E00 (one). Replace it with U+2014 (emdash)
-        df = df[df["source"] != df["target"]]
         df["target"] = df["target"].str.replace("一", "—")
     return df
 
