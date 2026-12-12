@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12,<3.14"
+# dependencies = ["vllm==0.35.0", "pandas", "python-dotenv", "scikit-learn"]
+# ///
 import argparse
 import json
 import sys
