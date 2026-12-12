@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 
 from sklearn.model_selection import train_test_split
@@ -56,3 +58,12 @@ def load_train_val_split():
     isval = train["id"].isin(split_ids)
     train, val = train[~isval], train[isval]
     return train, val
+
+
+def load_dpo_pairs(filename="EPO_sampled_k6_ad_ep2_r32_lr0.0002.jsonl") -> list[dict]:
+    """Read the sources with k sampled corrections, made by scripts/sample_epo.py.
+
+    Each item: doc_id, source, target, samples (a list of {text, finish_reason}).
+    """
+    with (DATA_DIR / filename).open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f]

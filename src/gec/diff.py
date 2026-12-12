@@ -1,4 +1,7 @@
+import unicodedata
 from difflib import SequenceMatcher
+
+from gec.metric import TOKEN
 
 
 def inline_diff(source: str, revised: str, context: int | None = None) -> str:
@@ -102,3 +105,20 @@ def _consecutive_runs(positions: set[int]) -> list[list[int]]:
         else:
             runs.append([i])
     return runs
+
+
+def edit_spans(a: str, b: str) -> list[tuple]:
+    """Character spans of the edits between two texts: [((start, end) in a, (start, end) in b), ...].
+    """
+    a_tokens, b_tokens = list(TOKEN.finditer(a)), list(TOKEN.finditer(b))
+    a_words, b_words = ([unicodedata.normalize("NFC", t.group()) for t in tokens] for tokens in (a_tokens, b_tokens))
+
+    def to_chars(tokens, text, start, end):
+        first = tokens[start].start() if start < len(tokens) else len(text)
+        return first, tokens[end - 1].end() if end > start else first
+
+    return [
+        (to_chars(a_tokens, a, i1, i2), to_chars(b_tokens, b, j1, j2))
+        for op, i1, i2, j1, j2 in SequenceMatcher(None, a_words, b_words, autojunk=False).get_opcodes()
+        if op != "equal"
+    ]
