@@ -90,6 +90,7 @@ def make_epo_trainer(model, examples, output_dir, args) -> EPOTrainer:
         output_dir=str(output_dir),
         num_train_epochs=args.epochs,
         max_steps=args.max_steps,
+        seed=args.seed,
         per_device_train_batch_size=1,
         gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.lr,

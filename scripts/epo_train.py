@@ -8,7 +8,8 @@ import argparse
 import json
 from pathlib import Path
 
-from transformers import set_seed
+from peft import PeftModel
+from transformers import TrainerCallback, set_seed
 
 from gec.epo import build_dataset, build_epo_examples
 from gec.epo_trainer import make_epo_trainer
@@ -24,11 +25,12 @@ METHODS = {
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--method", choices=METHODS, required=True)
-parser.add_argument("--run-name", help="default: the method name")
+parser.add_argument("--run-name", help="default: the method name; epoch N is saved to outputs/<run-name>_epN")
 parser.add_argument("--sft-adapter", type=Path, default=OUTPUT_DIR / "sweep" / "ep2_r32_lr0.0002")
+parser.add_argument("--resume", type=Path, help="continue from a saved adapter, e.g. outputs/epo")
 parser.add_argument("--beta", type=float, default=0.5)
 parser.add_argument("--lr", type=float, default=5e-6)
-parser.add_argument("--epochs", type=float, default=1)
+parser.add_argument("--epochs", type=int, default=1, help="with --resume: how many more")
 parser.add_argument("--grad-accum", type=int, default=8)
 parser.add_argument("--max-steps", type=int, default=-1, help="-1 = no limit; otherwise train on the longest pairs")
 parser.add_argument("--seed", type=int, default=42)
@@ -36,8 +38,24 @@ args = parser.parse_args()
 
 method = METHODS[args.method]
 args.margin = method["margin"]
-output_dir = OUTPUT_DIR / (args.run_name or args.method)
+run_name = args.run_name or args.method
 set_seed(args.seed)
+
+epochs_before = 0
+if args.resume:
+    earlier = json.loads((args.resume / "args.json").read_text())
+    epochs_before = int(earlier.get("total_epochs", earlier["epochs"]))
+
+
+class SaveEveryEpoch(TrainerCallback):
+    def on_epoch_end(self, training_args, state, control, model, **kwargs):
+        total_epochs = epochs_before + round(state.epoch)
+        output_dir = OUTPUT_DIR / f"{run_name}_ep{total_epochs}"
+        model.save_pretrained(output_dir / "without_sft")
+        join_adapters(args.sft_adapter, output_dir / "without_sft", output_dir)
+        settings = {**vars(args), "total_epochs": total_epochs}
+        (output_dir / "args.json").write_text(json.dumps(settings, indent=2, default=str))
+
 
 # 1. Data
 tokenizer = load_tokenizer(QWEN_TAG)
@@ -46,15 +64,14 @@ if args.max_steps > 0:
     examples.sort(key=lambda pair: -(len(pair["chosen_ids"]) + len(pair["rejected_ids"])))
     examples = examples[:args.max_steps * args.grad_accum]
 
-# 2. Model: the SFT model (the reference) + new LoRA for DPO/EPO
+# 2. Model: the SFT model (the reference) + LoRA for DPO/EPO, new or from an earlier run
 model = merge_adapter(load_model(QWEN_TAG, get_device()), args.sft_adapter)
-model = add_lora(model, rank=32, alpha=64)
+if args.resume:
+    model = PeftModel.from_pretrained(model, args.resume / "without_sft", is_trainable=True)
+else:
+    model = add_lora(model, rank=32, alpha=64)
 
-# 3. Train
-make_epo_trainer(model, examples, output_dir, args).train()
-
-# 4. Save
-model.save_pretrained(output_dir / "without_sft")
-join_adapters(args.sft_adapter, output_dir / "without_sft", output_dir)
-(output_dir / "args.json").write_text(json.dumps({**vars(args), **method}, indent=2, default=str))
-print(f"saved adapter -> {output_dir}")
+# 3. Train, saving the adapter after every epoch
+trainer = make_epo_trainer(model, examples, OUTPUT_DIR / run_name, args)
+trainer.add_callback(SaveEveryEpoch())
+trainer.train()
