@@ -36,9 +36,9 @@ class EPOTrainer(Trainer):
     # Trainer must divide the loss by grad_accum; for a custom loss it may not by default.
     loss_is_scaled_for_ga = False
 
-    def __init__(self, *args, beta, margin, **kwargs):
+    def __init__(self, *args, beta, margin, sft_weight, **kwargs):
         super().__init__(*args, **kwargs)
-        self.beta, self.margin = beta, margin
+        self.beta, self.margin, self.sft_weight = beta, margin, sft_weight
         self.history = []  # one dict per pair since the last log
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
@@ -57,9 +57,14 @@ class EPOTrainer(Trainer):
         reward_rejected = policy_rejected - ref_rejected
 
         z = self.beta * (reward_chosen - reward_rejected) - self.margin
-        loss = -F.logsigmoid(z)
+        preference_loss = -F.logsigmoid(z)
+
+        sft_loss = -policy_chosen
+        loss = preference_loss + self.sft_weight * sft_loss
 
         self.history.append({
+            "preference_loss": preference_loss.item(),
+            "sft_loss": sft_loss.item(),
             "reward_chosen": reward_chosen.item(),
             "reward_rejected": reward_rejected.item(),
             "accuracy": float(z > 0),
@@ -69,7 +74,7 @@ class EPOTrainer(Trainer):
     def log(self, logs, *args, **kwargs):
         """Add the averages over the steps since the last log."""
         if self.history:
-            for name in ("reward_chosen", "reward_rejected", "accuracy"):
+            for name in self.history[0]:
                 logs[name] = fmean(step[name] for step in self.history)
             self.history.clear()
         super().log(logs, *args, **kwargs)
@@ -106,4 +111,4 @@ def make_epo_trainer(model, examples, output_dir, args) -> EPOTrainer:
         report_to="none",
     )
     return EPOTrainer(model=model, args=training_args, train_dataset=examples, data_collator=to_tensors,
-                      beta=args.beta, margin=args.margin)
+                      beta=args.beta, margin=args.margin, sft_weight=args.sft_weight)

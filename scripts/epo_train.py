@@ -30,6 +30,7 @@ parser.add_argument("--sft-adapter", type=Path, default=OUTPUT_DIR / "sweep" / "
 parser.add_argument("--pairs", default="EPO_sampled_k6_ad_ep2_r32_lr0.0002.jsonl", help="file from sample_epo.py, in the data folder")
 parser.add_argument("--resume", type=Path, help="continue from a saved adapter, e.g. outputs/epo")
 parser.add_argument("--beta", type=float, default=0.5)
+parser.add_argument("--sft-weight", type=float, default=0.0, help="adds this * SFT loss on the chosen text; 0 = plain DPO/EPO")
 parser.add_argument("--lr", type=float, default=5e-6)
 parser.add_argument("--epochs", type=int, default=1, help="with --resume: how many more")
 parser.add_argument("--grad-accum", type=int, default=8)
