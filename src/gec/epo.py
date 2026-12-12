@@ -85,11 +85,11 @@ def tokenize_with_weights(tokenizer, text, spans, alpha, gamma) -> tuple[list[in
     return encoded["input_ids"] + [tokenizer.eos_token_id], weights
 
 
-def build_dataset(custom: bool) -> Dataset:
+def build_dataset(custom: bool, filename: str) -> Dataset:
     """Preference pairs in TRL's conversational format.
     """
     prompt = load_prompt("default")
-    pairs = load_dpo_pairs()
+    pairs = load_dpo_pairs(filename)
     examples = []
     for pair in pairs:
         target = pair["target"]

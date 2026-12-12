@@ -88,7 +88,7 @@ def main():
           "samples": [{"text": out.text, "finish_reason": out.finish_reason} for out in request_output.outputs]
         })
 
-    path = DATA_DIR / f"EPO_sampled_k{args.k}_ad_{args.adapter.name}.jsonl"
+    path = DATA_DIR / f"EPO_sampled_k{args.k}_t{args.temperature:g}_ad_{args.adapter.name}.jsonl"
 
     with path.open("w", encoding="utf-8") as f:
         for row in results:
