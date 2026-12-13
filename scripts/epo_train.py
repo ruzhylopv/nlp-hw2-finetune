@@ -28,6 +28,7 @@ parser.add_argument("--method", choices=METHODS, required=True)
 parser.add_argument("--run-name", help="default: the method name; epoch N is saved to outputs/<run-name>_epN")
 parser.add_argument("--sft-adapter", type=Path, default=OUTPUT_DIR / "sweep" / "ep2_r32_lr0.0002")
 parser.add_argument("--pairs", default="EPO_sampled_k6_ad_ep2_r32_lr0.0002.jsonl", help="file from sample_epo.py, in the data folder")
+parser.add_argument("--under-share", type=float, help="e.g. 0.7: reject underediting samples in 70%% of the pairs")
 parser.add_argument("--resume", type=Path, help="continue from a saved adapter, e.g. outputs/epo")
 parser.add_argument("--beta", type=float, default=0.5)
 parser.add_argument("--sft-weight", type=float, default=0.0, help="adds this * SFT loss on the chosen text; 0 = plain DPO/EPO")
@@ -61,7 +62,7 @@ class SaveEveryEpoch(TrainerCallback):
 
 # 1. Data
 tokenizer = load_tokenizer(QWEN_TAG)
-examples = build_epo_examples(tokenizer, build_dataset(custom=False, filename=args.pairs), alpha=method["alpha"], gamma=method["gamma"])
+examples = build_epo_examples(tokenizer, build_dataset(custom=False, filename=args.pairs, under_share=args.under_share), alpha=method["alpha"], gamma=method["gamma"])
 if args.max_steps > 0:
     examples.sort(key=lambda pair: -(len(pair["chosen_ids"]) + len(pair["rejected_ids"])))
     examples = examples[:args.max_steps * args.grad_accum]

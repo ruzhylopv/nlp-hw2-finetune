@@ -11,6 +11,7 @@ The pipeline is:
         Treat y (target) as positive sentence y_w
         Sample `k` predicted negative sentence from model M_sft, and take y_l,
         as the one with longest edit distance from y_w
+        (or, with under_share, a sample that clearly underedits or overedits)
     Now you have triples (x, y_w, y_l)
 
 3. Perform EPO (weighted DPO), see epo_trainer.py
@@ -22,7 +23,7 @@ from datasets import Dataset
 
 from gec.data import load_dpo_pairs
 from gec.diff import edit_spans
-from gec.metric import TOKEN, normalize
+from gec.metric import TOKEN, edit_counts, normalize
 from gec.models import encode_prompt
 from gec.prompts import load_prompt
 
@@ -85,12 +86,16 @@ def tokenize_with_weights(tokenizer, text, spans, alpha, gamma) -> tuple[list[in
     return encoded["input_ids"] + [tokenizer.eos_token_id], weights
 
 
-def build_dataset(custom: bool, filename: str) -> Dataset:
+def build_dataset(custom: bool, filename: str, under_share: float | None = None) -> Dataset:
     """Preference pairs in TRL's conversational format.
+
+    under_share=None rejects the worst sample of each text. A number, e.g. 0.7, rejects
+    an underediting sample in 70% of the pairs and an overediting one in the other 30%.
     """
     prompt = load_prompt("default")
     pairs = load_dpo_pairs(filename)
     examples = []
+    counts = {"under": 0, "over": 0}
     for pair in pairs:
         target = pair["target"]
         samples = [
@@ -99,13 +104,21 @@ def build_dataset(custom: bool, filename: str) -> Dataset:
         ]
         if not samples:
             continue
+
+        if under_share is None:
+            rejected = pick_worst_sample(target, samples)
+        else:
+            rejected = pick_balanced_sample(pair["source"], target, samples, counts, under_share)
+        if rejected is None:
+            continue
+
         example = {
             "prompt": [
                 {"role": "system", "content": prompt},
                 {"role": "user", "content": pair["source"]},
             ],
             "chosen": [{"role": "assistant", "content": target}],
-            "rejected": [{"role": "assistant", "content": pick_worst_sample(target, samples)}],
+            "rejected": [{"role": "assistant", "content": rejected}],
             "chat_template_kwargs": {"enable_thinking": False},
         }
         if custom:
@@ -113,6 +126,8 @@ def build_dataset(custom: bool, filename: str) -> Dataset:
         examples.append(example)
 
     print(f"Preference pairs: {len(examples)} | skipped, no usable sample: {len(pairs) - len(examples)}")
+    if under_share is not None:
+        print(f"Rejected texts: {counts['under']} underedit, {counts['over']} overedit")
     return Dataset.from_list(examples)
 
 def is_degenerate_sample(source, target, sample):
@@ -139,4 +154,24 @@ def pick_worst_sample(target, samples):
     return max(samples, key=lambda sample: edit_distance(target, sample))
 
 
+def pick_sample(source, target, samples, kind):
+    """The sample that underedits ("under") or overedits ("over") the most, None if none clearly does."""
+    def score(sample):
+        matched, wrong, missed = edit_counts(source, target, sample)
+        return missed - wrong if kind == "under" else wrong - missed
+
+    best = max(samples, key=score)
+    return best if score(best) > 0 else None
+
+
+def pick_balanced_sample(source, target, samples, counts, under_share):
+    """One sample per text, of the kind we have too few of so far.
+    """
+    need_under = counts["under"] <= under_share * sum(counts.values())
+    for kind in ("under", "over") if need_under else ("over", "under"):
+        sample = pick_sample(source, target, samples, kind)
+        if sample is not None:
+            counts[kind] += 1
+            return sample
+    return None
 
