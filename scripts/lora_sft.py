@@ -11,7 +11,7 @@ import json
 
 from transformers import set_seed
 
-from gec.data import add_identity_pairs, load_train_val_split
+from gec.data import add_identity_pairs, load_train, load_train_val_split
 from gec.lora import add_lora
 from gec.models import QWEN_TAG, get_device, load_model, load_tokenizer
 from gec.paths import OUTPUT_DIR
@@ -30,13 +30,14 @@ parser.add_argument("--max-steps", type=int, default=-1, help="-1 = no limit")
 parser.add_argument("--lr", type=float, default=2e-4)
 parser.add_argument("--grad-accum", type=int, default=8)
 parser.add_argument("--clean-ratio", type=float, default=0, help="add target -> target copies of this share of train")
+parser.add_argument("--full", action="store_true", help="train on train + val, for the final model (no val score possible)")
 parser.add_argument("--seed", type=int, default=42)
 args = parser.parse_args()
 
 set_seed(args.seed)
 output_dir = OUTPUT_DIR / args.run_name
 
-train, _ = load_train_val_split()
+train = load_train() if args.full else load_train_val_split()[0]
 if args.clean_ratio:
     train = add_identity_pairs(train, args.clean_ratio, args.seed)
 tokenizer = load_tokenizer(args.model)
