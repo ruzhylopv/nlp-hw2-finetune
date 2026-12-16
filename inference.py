@@ -10,18 +10,13 @@ from gec.models import QWEN_TAG, Corrector, correct_in_batches, get_device, load
 from gec.paths import OUTPUT_DIR
 from gec.prompts import load_prompt
 
-ROOT = Path(__file__).resolve().parent
-
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", type=Path, required=True)
 parser.add_argument("--output", type=Path, default=OUTPUT_DIR / "inference.csv")
 parser.add_argument("--limit", type=int, default=0)
-parser.add_argument("--adapter", type=Path, default=ROOT / "adapter")
+parser.add_argument("--adapter", default="ruzhylopv/qwen3-8b-uk-gec-lora", help="Hugging Face repo id or local folder")
 parser.add_argument("--batch-size", type=int, default=4)
 args = parser.parse_args()
-
-if not (args.adapter / "adapter_model.safetensors").is_file():
-    raise SystemExit(f"no adapter in {args.adapter}")
 
 df = pd.read_csv(args.input)
 if args.limit:
@@ -33,7 +28,7 @@ model = merge_adapter(load_model(QWEN_TAG, device), args.adapter)
 corrector = Corrector(QWEN_TAG, device, load_prompt("default"), model=model)
 
 df = df.sort_values("source", key=lambda s: s.str.len(), ascending=False)
-predictions = correct_in_batches(Corrector.correct, df["source"].tolist(), args.batch_size)
+predictions = correct_in_batches(corrector.correct, df["source"].tolist(), args.batch_size)
 
 print(f"saved -> {save_submission(df['id'], predictions, args.output)}")
 if "target" in df:
